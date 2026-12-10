@@ -7,7 +7,7 @@ defaults:
 steps:
   - name: git-checkout
     type: checkout
-    needs: pre
+    needs: null
     git:
       repo: https://github.com/REPLACE-OWNER/REPLACE-REPO.git
       ref: main
