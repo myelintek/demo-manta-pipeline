@@ -9,7 +9,7 @@ steps:
     type: checkout
     needs: null
     git:
-      repo: https://github.com/REPLACE-OWNER/REPLACE-REPO.git
+      repo: https://github.com/myelintek/demo-manta-pipline.git
       ref: main
     location: s23-source
   - name: mixed-gpu-training-and-inference
@@ -20,6 +20,15 @@ steps:
     run: |
       set -eu
       cd /mlsteam/workspace/s23-source
+      # Manta injects the project tracking URI and experiment name.
+      # Disable tracing before handling environment values.
+      set +x
+      : "${MLFLOW_TRACKING_URI:?Enable MLflow for this Manta project}"
+      : "${MLFLOW_EXPERIMENT_NAME:?Manta must provide the experiment name}"
+      export S23_REQUIRE_MLFLOW=1
+      sdk="$(mktemp -d /tmp/s23-mlflow-sdk.XXXXXX)"
+      python3 -m pip install --quiet --disable-pip-version-check --timeout 12 --retries 1 --target "$sdk" mlflow-skinny==2.20.2
+      export PYTHONPATH="$sdk${PYTHONPATH:+:$PYTHONPATH}"
       python3 run_demo.py mixed
   - name: publish-run-summary
     type: docker_run

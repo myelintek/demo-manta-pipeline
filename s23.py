@@ -28,23 +28,32 @@ def train(a,out):
     y=torch.frombuffer(bytearray(labels),dtype=torch.uint8).to("cuda").long()
     model=nn.Sequential(nn.Conv2d(1,8,3),nn.ReLU(),nn.MaxPool2d(2),nn.Flatten(),nn.Linear(8*13*13,10)).cuda()
     opt=torch.optim.Adam(model.parameters(),lr=0.001); ce=nn.CrossEntropyLoss()
-    start=time.monotonic(); epoch=0
-    while time.monotonic()-start<a.seconds:
-        epoch+=1
-        for i in torch.randperm(n,device="cuda").split(128):
-            opt.zero_grad(set_to_none=True); loss=ce(model(x[i]),y[i]); loss.backward(); opt.step()
-            if time.monotonic()-start>=a.seconds: break
-        try:
-            g=subprocess.check_output(["nvidia-smi","--query-gpu=utilization.gpu,memory.used","--format=csv,noheader,nounits"],text=True,timeout=5).strip().split(",")
-            append(out/"gpu.jsonl",{"utc":now(),"gpu_util_pct":int(g[0]),"gpu_mem_used_mib":int(g[1])})
-        except (OSError,ValueError,subprocess.SubprocessError):
-            pass
-        append(out/"training.jsonl",{"epoch":epoch,"loss":float(loss.item()),"utc":now(),"gpu":torch.cuda.get_device_name(0)})
-        tmp=out/"checkpoint.pt.tmp"
-        torch.save({"model":model.state_dict(),"optimizer":opt.state_dict(),"epoch":epoch},tmp)
-        tmp.replace(out/"checkpoint.pt")
-        remaining=min(4,max(0,a.seconds-(time.monotonic()-start)))
-        if remaining: time.sleep(remaining)
+    from mlflow_track import track
+    with track(out.name, {"model":"fashion-mnist-cnn","sample_count":n,"batch_size":128,"learning_rate":0.001,"gpu_count":1}) as log_metrics:
+        start=time.monotonic(); epoch=0
+        while time.monotonic()-start<a.seconds:
+            epoch+=1
+            correct=torch.zeros((),device="cuda"); weighted_loss=torch.zeros((),device="cuda"); seen=0
+            for i in torch.randperm(n,device="cuda").split(128):
+                opt.zero_grad(set_to_none=True); logits=model(x[i]); loss=ce(logits,y[i]); loss.backward(); opt.step()
+                with torch.no_grad():
+                    seen+=i.numel(); weighted_loss+=loss.detach()*i.numel(); correct+=(logits.argmax(1)==y[i]).sum()
+                if time.monotonic()-start>=a.seconds: break
+            metrics={"train_loss":float(weighted_loss.item()/seen),"train_accuracy":float(correct.item()/seen)}
+            try:
+                g=subprocess.check_output(["nvidia-smi","--query-gpu=utilization.gpu,memory.used","--format=csv,noheader,nounits"],text=True,timeout=5).strip().split(",")
+                gpu={"gpu_util_pct":int(g[0]),"gpu_mem_used_mib":int(g[1])}
+                append(out/"gpu.jsonl",{"utc":now(),**gpu})
+                metrics.update(gpu)
+            except (OSError,ValueError,subprocess.SubprocessError):
+                pass
+            append(out/"training.jsonl",{"epoch":epoch,"loss":metrics["train_loss"],"accuracy":metrics["train_accuracy"],"utc":now(),"gpu":torch.cuda.get_device_name(0)})
+            log_metrics(epoch, metrics)
+            tmp=out/"checkpoint.pt.tmp"
+            torch.save({"model":model.state_dict(),"optimizer":opt.state_dict(),"epoch":epoch},tmp)
+            tmp.replace(out/"checkpoint.pt")
+            remaining=min(4,max(0,a.seconds-(time.monotonic()-start)))
+            if remaining: time.sleep(remaining)
 def probe(a,out):
     endpoint=os.environ.get("NEMOTRON_CHAT_URL","")
     model=os.environ.get("NEMOTRON_MODEL","")
