@@ -1,0 +1,14 @@
+{
+  "images": {
+    "upstream": "https://raw.githubusercontent.com/zalandoresearch/fashion-mnist/master/data/fashion/train-images-idx3-ubyte.gz",
+    "upstream_md5": "8d4fb7e6c68d591d4c3dfef9ec88bf0d",
+    "subset_sha256": "f4f3058c626587f1b6de4b16b6a3d2b99b061f264f7c692433ac1b99451e6039",
+    "samples": 2048
+  },
+  "labels": {
+    "upstream": "https://raw.githubusercontent.com/zalandoresearch/fashion-mnist/master/data/fashion/train-labels-idx1-ubyte.gz",
+    "upstream_md5": "25c81989df183df01b3e8a0aad5dffbe",
+    "subset_sha256": "608181b9b886f128091948974e5629c445df6a6e738a650d5b7c2491a25741b0",
+    "samples": 2048
+  }
+}

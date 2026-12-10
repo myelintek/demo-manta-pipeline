@@ -1,0 +1,33 @@
+format: dag-1.0
+name: s23-gpu-mixed-demo
+retry_limit: 0
+defaults:
+  image: nvcr.io/nvidia/pytorch:25.09-py3
+  flavor: micro
+steps:
+  - name: git-checkout
+    type: checkout
+    needs: pre
+    git:
+      repo: https://github.com/REPLACE-OWNER/REPLACE-REPO.git
+      ref: main
+    location: s23-source
+  - name: mixed-gpu-training-and-inference
+    type: docker_run
+    needs: [git-checkout]
+    flavor: medium
+    folders: ["workspace:/s23-shared"]
+    run: |
+      set -eu
+      cd /mlsteam/workspace/s23-source
+      python3 run_demo.py mixed
+  - name: publish-run-summary
+    type: docker_run
+    needs: [mixed-gpu-training-and-inference]
+    flavor: micro
+    folders: ["workspace:/s23-shared"]
+    run: |
+      set -eu
+      cd /mlsteam/workspace/s23-source
+      python3 run_demo.py report
+
