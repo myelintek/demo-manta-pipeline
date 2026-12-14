@@ -30,7 +30,22 @@ steps:
       sdk="$(mktemp -d /tmp/s23-mlflow-sdk.XXXXXX)"
       python3 -m pip install --quiet --disable-pip-version-check --timeout 12 --retries 1 --target "$sdk" mlflow-skinny==2.20.2
       export PYTHONPATH="$sdk${PYTHONPATH:+:$PYTHONPATH}"
-      python3 run_demo.py mixed
+      run_config="/mlsteam/workspace/.s23-run-${MLSTEAM_PIPELINE_EXECUTION_ID}.json"
+      (
+        umask 077
+        python3 - "$run_config" <<'PY'
+      import json
+      import os
+      import sys
+
+      with open("/s23-shared/s23-config.json", encoding="utf-8-sig") as source:
+          config = json.load(source)
+      config["run_id"] = os.environ["MLFLOW_EXPERIMENT_NAME"]
+      with open(sys.argv[1], "x", encoding="utf-8") as target:
+          json.dump(config, target)
+      PY
+      )
+      python3 run_demo.py mixed --config "$run_config"
   - name: publish-run-summary
     type: docker_run
     needs: [mixed-gpu-training-and-inference]
@@ -40,5 +55,7 @@ steps:
       set -eu
       cd /mlsteam/workspace/s23-source-git
       export PYTHONDONTWRITEBYTECODE=1
-      python3 run_demo.py report
+      run_config="/mlsteam/workspace/.s23-run-${MLSTEAM_PIPELINE_EXECUTION_ID}.json"
+      python3 run_demo.py report --config "$run_config"
+      rm -f -- "$run_config"
 
