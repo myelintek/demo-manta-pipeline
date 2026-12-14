@@ -26,19 +26,27 @@ steps:
       set +x
       : "${MLFLOW_TRACKING_URI:?Enable MLflow for this Manta project}"
       : "${MLFLOW_EXPERIMENT_NAME:?Manta must provide the experiment name}"
+      # Use the execution-specific Manta experiment name for both stages.
+      run_config="$(mktemp /tmp/s23-run.XXXXXXXX)"
+      trap 'rm -f -- "$run_config"' EXIT
+      python3 - "$run_config" <<'PY'
+      import json
+      import os
+      import re
+      import sys
+
+      run_id = os.environ["MLFLOW_EXPERIMENT_NAME"]
+      if not re.fullmatch(r"pipe-[a-z0-9]+-[0-9]+", run_id):
+          sys.exit("Expected Manta execution experiment name: pipe-<pipeline-id>-<run-number>")
+      with open("/s23-shared/s23-config.json", encoding="utf-8-sig") as source:
+          config = json.load(source)
+      config["run_id"] = run_id
+      with open(sys.argv[1], "w", encoding="utf-8") as target:
+          json.dump(config, target)
+      PY
       export S23_REQUIRE_MLFLOW=1
       sdk="$(mktemp -d /tmp/s23-mlflow-sdk.XXXXXX)"
       python3 -m pip install --quiet --disable-pip-version-check --timeout 12 --retries 1 --target "$sdk" mlflow-skinny==2.20.2
       export PYTHONPATH="$sdk${PYTHONPATH:+:$PYTHONPATH}"
-      python3 run_demo.py mixed
-  - name: publish-run-summary
-    type: docker_run
-    needs: [mixed-gpu-training-and-inference]
-    flavor: micro
-    folders: ["workspace:/s23-shared"]
-    run: |
-      set -eu
-      cd /mlsteam/workspace/s23-source-git
-      export PYTHONDONTWRITEBYTECODE=1
-      python3 run_demo.py report
-
+      python3 run_demo.py mixed --config "$run_config"
+      python3 run_demo.py report --config "$run_config"
