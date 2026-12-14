@@ -9,9 +9,9 @@ steps:
     type: checkout
     needs: null
     git:
-      repo: https://github.com/myelintek/demo-manta-pipline.git
+      repo: https://github.com/myelintek/demo-manta-pipeline.git
       ref: main
-    location: s23-source
+    location: s23-source-git
   - name: mixed-gpu-training-and-inference
     type: docker_run
     needs: [git-checkout]
@@ -19,7 +19,8 @@ steps:
     folders: ["workspace:/s23-shared"]
     run: |
       set -eu
-      cd /mlsteam/workspace/s23-source
+      cd /mlsteam/workspace/s23-source-git
+      export PYTHONDONTWRITEBYTECODE=1
       # Manta injects the project tracking URI and experiment name.
       # Disable tracing before handling environment values.
       set +x
@@ -37,6 +38,7 @@ steps:
     folders: ["workspace:/s23-shared"]
     run: |
       set -eu
-      cd /mlsteam/workspace/s23-source
+      cd /mlsteam/workspace/s23-source-git
+      export PYTHONDONTWRITEBYTECODE=1
       python3 run_demo.py report
 
